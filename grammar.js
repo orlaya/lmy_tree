@@ -4,7 +4,7 @@
 export default grammar({
    name: 'lmy',
 
-   externals: ($) => [
+   externals: $ => [
       $.fold_open,
       $.fold_close,
       $.preserve_delimiter,
@@ -43,9 +43,9 @@ export default grammar({
       $.error_sentinel,
    ],
 
-   extras: ($) => [/[ \t]/, $.comment],
+   extras: $ => [/[ \t]/, $.comment],
 
-   conflicts: ($) => [
+   conflicts: $ => [
       [$.raw_value, $.emphasis],
       [$.raw_value, $.strong_emphasis],
       [$.array_raw_value, $.emphasis],
@@ -59,9 +59,9 @@ export default grammar({
    ],
 
    rules: {
-      source_file: ($) => repeat(choice($._definition, '}', /\r?\n/)),
+      source_file: $ => repeat(choice($._definition, '}', /\r?\n/)),
 
-      _definition: ($) =>
+      _definition: $ =>
          choice(
             $.section,
             $.verify_statement,
@@ -82,7 +82,7 @@ export default grammar({
       // ────────────────────────────────
 
       // [WORKSPACE] or [SCRIPT_VARIABLES] aka [sv]
-      section: ($) =>
+      section: $ =>
          seq(
             '[',
             $.identifier,
@@ -91,7 +91,7 @@ export default grammar({
          ),
 
       // OUTPUT::{ ... }
-      scope_block: ($) =>
+      scope_block: $ =>
          seq(
             field('name', $.identifier),
             '::',
@@ -101,10 +101,10 @@ export default grammar({
          ),
 
       // server:: (entering nested scope)
-      scope_entry: ($) => seq(field('name', $.identifier), '::'),
+      scope_entry: $ => seq(field('name', $.identifier), '::'),
 
       // :: (back to section root)
-      scope_return: ($) => '::',
+      scope_return: $ => '::',
 
       //
       //
@@ -115,7 +115,7 @@ export default grammar({
       // Brace list may wrap across lines:
       //   verify ombre::{ Foo,
       //            Bar, Baz }
-      verify_statement: ($) =>
+      verify_statement: $ =>
          prec.right(
             seq(
                'verify',
@@ -137,7 +137,7 @@ export default grammar({
 
       // import vite::{defineConfig}
       // Brace list may wrap across lines (see verify_statement).
-      import_statement: ($) =>
+      import_statement: $ =>
          prec.right(
             seq(
                'import',
@@ -159,45 +159,45 @@ export default grammar({
 
       // name: orlaya  OR  catalogs: (value optional for list headers)
       // prec.right = prefer to grab the value when there's ambiguity
-      assignment: ($) =>
+      assignment: $ =>
          prec.right(
             seq(field('key', $.key), ':', optional(field('value', $._value))),
          ),
 
       // -- coreWorkspace
-      list_item: ($) => seq($.list_marker, $._value),
+      list_item: $ => seq($.list_marker, $._value),
 
       // xx done!
-      done_item: ($) => seq($.done_marker, $._value),
+      done_item: $ => seq($.done_marker, $._value),
 
       // == in progress
-      in_progress_item: ($) => seq($.in_progress_marker, $._value),
+      in_progress_item: $ => seq($.in_progress_marker, $._value),
 
       // // comment text
-      comment: ($) => seq('//', /.*/),
+      comment: $ => seq('//', /.*/),
 
       //
       //
       //
       // ────────────────────────────────
 
-      multiline_fold: ($) =>
+      multiline_fold: $ =>
          seq($.fold_open, optional($.fold_body), $.fold_close),
 
-      fold_body: ($) => $._multiline_body,
+      fold_body: $ => $._multiline_body,
 
-      multiline_preserve: ($) =>
+      multiline_preserve: $ =>
          seq(
             $.preserve_delimiter,
             optional($.preserve_body),
             $.preserve_delimiter,
          ),
 
-      preserve_body: ($) => $._multiline_body,
+      preserve_body: $ => $._multiline_body,
 
       // Shared inline content for folds and preserves.
       // No ~/#/- exclusions — those chars are plain text inside << >> and || ||.
-      _multiline_body: ($) =>
+      _multiline_body: $ =>
          seq(
             optional($._last_token_whitespace),
             repeat1(
@@ -208,7 +208,7 @@ export default grammar({
                   $.inline_code,
                   $.interpolated_variable,
                   $.variable,
-                  /[^$*\/`\n\r]+/,
+                  /([^$*\/`\n\r]|:\/+)+/,
                   seq('/', optional($._last_token_punctuation)),
                   '$',
                   $.emphasis_open_multiline,
@@ -222,7 +222,7 @@ export default grammar({
       // ~~~ rich text block ~~~
       // Excludes ~ and # from text regex — they have dedicated scanner tokens
       // (tilde_delimiter, heading_marker) that need first crack at them.
-      tilde_block: ($) =>
+      tilde_block: $ =>
          seq(
             $.tilde_delimiter,
             /\r?\n/,
@@ -230,7 +230,7 @@ export default grammar({
             $.tilde_delimiter,
          ),
 
-      tilde_body: ($) =>
+      tilde_body: $ =>
          seq(
             optional($._last_token_whitespace),
             repeat1(
@@ -245,7 +245,7 @@ export default grammar({
                   $.inline_code,
                   $.interpolated_variable,
                   $.variable,
-                  /[^$*\/`\n\r~#]+/,
+                  /([^$*\/`\n\r~#]|:\/+)+/,
                   seq('/', optional($._last_token_punctuation)),
                   '$',
                   $.emphasis_open_multiline,
@@ -261,13 +261,13 @@ export default grammar({
       // # Heading through ###### Heading — only inside tilde blocks, at column 0
       // prec.dynamic(3) so emphasis inside headings wins over tilde_body's
       // multiline emphasis (which sits at prec.dynamic 1/2)
-      heading: ($) =>
+      heading: $ =>
          prec.dynamic(
             3,
             prec.right(seq($.heading_marker, optional($.heading_content))),
          ),
 
-      heading_content: ($) =>
+      heading_content: $ =>
          prec.right(
             repeat1(
                choice(
@@ -276,7 +276,7 @@ export default grammar({
                   $.inline_code,
                   $.interpolated_variable,
                   $.variable,
-                  /[^$*\/`\n\r]+/,
+                  /([^$*\/`\n\r]|:\/+)+/,
                   seq('/', optional($._last_token_punctuation)),
                   '$',
                   $.emphasis_open,
@@ -288,7 +288,7 @@ export default grammar({
 
       // ```ts ... ``` — fenced code block, only inside tilde blocks
       // Body is opaque for language injection. Language tag is optional.
-      fenced_code_block: ($) =>
+      fenced_code_block: $ =>
          seq(
             $.fenced_code_delimiter,
             optional($.fenced_code_language),
@@ -297,15 +297,15 @@ export default grammar({
             $.fenced_code_delimiter,
          ),
 
-      fenced_code_language: ($) => /[a-zA-Z]\w*/,
+      fenced_code_language: $ => /[a-zA-Z]\w*/,
 
-      _value: ($) =>
+      _value: $ =>
          choice(
             seq($.language_tag, $.injection_delimiter, $._injectable_value),
             $._injectable_value,
          ),
 
-      _injectable_value: ($) =>
+      _injectable_value: $ =>
          choice(
             $.multiline_fold,
             $.multiline_preserve,
@@ -317,9 +317,9 @@ export default grammar({
             prec(-1, $.raw_value),
          ),
 
-      array: ($) => prec(1, seq('[', commaSep($._array_value), ']')),
+      array: $ => prec(1, seq('[', commaSep($._array_value), ']')),
 
-      _array_value: ($) =>
+      _array_value: $ =>
          choice(
             seq(
                $.language_tag,
@@ -329,7 +329,7 @@ export default grammar({
             $._injectable_array_value,
          ),
 
-      _injectable_array_value: ($) =>
+      _injectable_array_value: $ =>
          choice(
             $.array,
             $.string,
@@ -340,7 +340,7 @@ export default grammar({
          ),
 
       // Excludes , [ ] from text regex — array delimiters.
-      array_raw_value: ($) =>
+      array_raw_value: $ =>
          prec(
             -1,
             seq(
@@ -352,7 +352,7 @@ export default grammar({
                      $.inline_code,
                      $.interpolated_variable,
                      $.variable,
-                     /[^,$*\/~`\n\r\[\]]+/,
+                     /([^,$*\/~`\n\r\[\]]|:\/+)+/,
                      seq('/', optional($._last_token_punctuation)),
                      '$',
                      $.emphasis_open,
@@ -364,12 +364,12 @@ export default grammar({
             ),
          ),
 
-      variable: ($) => seq($.variable_dollar, $._variable_path),
+      variable: $ => seq($.variable_dollar, $._variable_path),
 
-      interpolated_variable: ($) =>
+      interpolated_variable: $ =>
          seq($.interpolation_dollar, '{', $._variable_path, '}'),
 
-      _variable_path: ($) =>
+      _variable_path: $ =>
          seq(
             repeat(seq($.variable_qualifier, $.variable_dot)),
             $.variable_segment,
@@ -380,7 +380,7 @@ export default grammar({
       // Repeat regex matches tilde_body's regex exactly (excludes ~ #) so
       // tree-sitter merges them into one lexer terminal — without this,
       // tilde_body's regex wins and raw_value truncates after one word.
-      raw_value: ($) =>
+      raw_value: $ =>
          prec.right(
             seq(
                optional($._last_token_whitespace),
@@ -390,7 +390,7 @@ export default grammar({
                   $.inline_code,
                   $.interpolated_variable,
                   $.variable,
-                  /[^ \t"$*\/~`\n\r\[]+/,
+                  /([^ \t"$*\/~`\n\r\[]|:\/+)+/,
                   seq('/', optional($._last_token_punctuation)),
                   '$',
                   $.emphasis_open,
@@ -405,7 +405,7 @@ export default grammar({
                      $.inline_code,
                      $.interpolated_variable,
                      $.variable,
-                     /[^$*\/`\n\r~#]+/,
+                     /([^$*\/`\n\r~#]|:\/+)+/,
                      seq('/', optional($._last_token_punctuation)),
                      '$',
                      $.emphasis_open,
@@ -421,7 +421,7 @@ export default grammar({
       // ── Single-line emphasis (raw_value, array_raw_value) ──
 
       // *italic*
-      emphasis: ($) =>
+      emphasis: $ =>
          prec.dynamic(
             1,
             seq(
@@ -433,7 +433,7 @@ export default grammar({
          ),
 
       // **bold** — nests emphasis inside, so **text* degrades to italic
-      strong_emphasis: ($) =>
+      strong_emphasis: $ =>
          prec.dynamic(
             2,
             seq(
@@ -444,13 +444,13 @@ export default grammar({
          ),
 
       // Single-line only — no newlines allowed
-      _emphasis_content: ($) =>
+      _emphasis_content: $ =>
          repeat1(
             choice(
                $.inline_code,
                $.interpolated_variable,
                $.variable,
-               /[^$*\/`\n\r]+/,
+               /([^$*\/`\n\r]|:\/+)+/,
                seq('/', optional($._last_token_punctuation)),
                '$',
                '`',
@@ -460,7 +460,7 @@ export default grammar({
       // ── Multi-line emphasis (fold_body, preserve_body, tilde_body) ──
 
       // *italic* (can span lines)
-      emphasis_multiline: ($) =>
+      emphasis_multiline: $ =>
          prec.dynamic(
             1,
             seq(
@@ -472,7 +472,7 @@ export default grammar({
          ),
 
       // **bold** (can span lines) — nests emphasis inside
-      strong_emphasis_multiline: ($) =>
+      strong_emphasis_multiline: $ =>
          prec.dynamic(
             2,
             seq(
@@ -483,13 +483,13 @@ export default grammar({
          ),
 
       // Multi-line — allows newlines
-      _emphasis_content_multiline: ($) =>
+      _emphasis_content_multiline: $ =>
          repeat1(
             choice(
                $.inline_code,
                $.interpolated_variable,
                $.variable,
-               /[^$*\/`\n\r]+/,
+               /([^$*\/`\n\r]|:\/+)+/,
                seq('/', optional($._last_token_punctuation)),
                '$',
                '`',
@@ -498,11 +498,11 @@ export default grammar({
          ),
 
       // `inline code`
-      inline_code: ($) => token(prec(2, seq('`', /[^`\n\r]+/, '`'))),
+      inline_code: $ => token(prec(2, seq('`', /[^`\n\r]+/, '`'))),
 
       // "quoted string"
       // Bare $ stays literal inside quotes — only ${...} becomes a variable node.
-      string: ($) =>
+      string: $ =>
          seq(
             '"',
             repeat(choice($.interpolated_variable, /[^"$\n\r]+/, '$')),
@@ -510,10 +510,10 @@ export default grammar({
          ),
 
       // true / false
-      boolean: ($) => choice('true', 'false'),
+      boolean: $ => choice('true', 'false'),
 
       // 1.0.0, ^1.1.0, ~2.3.0, 1.0.0-beta.1-f92627f
-      version: ($) =>
+      version: $ =>
          seq(
             optional($.version_prefix),
             $.version_digits,
@@ -541,16 +541,16 @@ export default grammar({
       // Prefixes separate so each highlights distinctly; slashes split out as
       // their own tokens so they colour as punctuation, not body text.
       // Tolerates mid-typing states: bare `#`, `./`, trailing slashes, etc.
-      path: ($) =>
+      path: $ =>
          choice(
             seq($.path_alias_prefix, optional($.path_body)),
             seq($.path_relative_prefix, optional($.path_body)),
             $.path_body,
          ),
 
-      path_alias_prefix: ($) => '#',
-      path_relative_prefix: ($) => /\.\.?/,
-      path_body: ($) =>
+      path_alias_prefix: $ => '#',
+      path_relative_prefix: $ => /\.\.?/,
+      path_body: $ =>
          choice(
             seq(
                '/',
@@ -563,7 +563,7 @@ export default grammar({
             ),
             seq($.path_segment, repeat(seq('/', optional($.path_segment)))),
          ),
-      path_segment: ($) => /[\w@][\w\-.@]*/,
+      path_segment: $ => /[\w@][\w\-.@]*/,
 
       // ─────────────────────────────────────────────
       // Identifier - the tricky one
@@ -586,7 +586,7 @@ export default grammar({
       //     [\w@-]*        then more word chars
       //   )*
       //
-      identifier: ($) => /[a-z_][\w@-]*(?::[a-z_][\w@-]*)*/i,
+      identifier: $ => /[a-z_][\w@-]*(?::[a-z_][\w@-]*)*/i,
    },
 })
 
