@@ -52,13 +52,23 @@
 ; Statements
 ; ————————————————————————
 
-; Path pieces (used by both verify and import)
+; Path pieces (used by both verify and import), coloured the same as Lume's.
+; The package or alias is the part to look for, so everything up to the first
+; slash stands out.
+(path
+  (path_name) @label)
 (path
   (path_body
     (path_segment) @string.special))
 (path
   (path_body
     "/" @punctuation.delimiter))
+; Only for one that's still being typed, `import node:`. Any other is already
+; part of the name or segment it's in.
+(path ":" @label)
+(path
+  (path_body
+    ":" @string.special))
 (path
   (path_alias_prefix) @operator)
 (path

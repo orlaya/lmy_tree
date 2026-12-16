@@ -112,48 +112,26 @@ export default grammar({
       // ────────────────────────────────
 
       // verify ombre::{ PNPM_CATALOGS, PNPM_SETTINGS }
-      // Brace list may wrap across lines:
-      //   verify ombre::{ Foo,
-      //            Bar, Baz }
       verify_statement: $ =>
          prec.right(
-            seq(
-               'verify',
-               $.path,
-               optional(
-                  seq(
-                     '::',
-                     optional(
-                        seq(
-                           '{',
-                           commaSepMultiline($.identifier),
-                           optional('}'),
-                        ),
-                     ),
-                  ),
-               ),
-            ),
+            seq('verify', $.path, optional(seq('::', optional($._names)))),
          ),
 
-      // import vite::{defineConfig}
-      // Brace list may wrap across lines (see verify_statement).
+      // import vite::{ defineConfig }
       import_statement: $ =>
          prec.right(
+            seq('import', $.path, optional(seq('::', optional($._names)))),
+         ),
+
+      // Can wrap across lines, and the commas are optional:
+      //   verify ombre::{ Foo,
+      //            Bar Baz }
+      _names: $ =>
+         prec.right(
             seq(
-               'import',
-               $.path,
-               optional(
-                  seq(
-                     '::',
-                     optional(
-                        seq(
-                           '{',
-                           commaSepMultiline($.identifier),
-                           optional('}'),
-                        ),
-                     ),
-                  ),
-               ),
+               '{',
+               repeat(choice($.identifier, ',', /\r?\n/)),
+               optional('}'),
             ),
          ),
 
@@ -534,36 +512,41 @@ export default grammar({
             ),
          ),
 
-      // Path for imports/verify.
-      //   file/path                 — regular
-      //   ./file/path, ../file/path — relative (. or .. max)
-      //   #/aliased/path            — alias (# highlighted specially)
+      // Path for imports/verify, written the same way as Lume's.
+      //   ombre/some/path           — package
+      //   #aliased/some/path        — alias
+      //   #/some/path               — not allowed, but still highlights
+      //   ./some/path, ../some/path — relative (. or .. max)
+      // Everything up to the first slash is the name, `orlaya:gist/cue` is the
+      // package `orlaya:gist`.
       // Prefixes separate so each highlights distinctly; slashes split out as
       // their own tokens so they colour as punctuation, not body text.
       // Tolerates mid-typing states: bare `#`, `./`, trailing slashes, etc.
       path: $ =>
-         choice(
-            seq($.path_alias_prefix, optional($.path_body)),
-            seq($.path_relative_prefix, optional($.path_body)),
-            $.path_body,
+         prec.right(
+            seq(
+               choice(
+                  $.path_relative_prefix,
+                  seq(
+                     $.path_alias_prefix,
+                     optional(alias($.path_segment, $.path_name)),
+                  ),
+                  alias($.path_segment, $.path_name),
+               ),
+               optional(':'), // half-typed, `import node:`
+               optional($.path_body),
+            ),
          ),
 
       path_alias_prefix: $ => '#',
       path_relative_prefix: $ => /\.\.?/,
       path_body: $ =>
-         choice(
-            seq(
-               '/',
-               optional(
-                  seq(
-                     $.path_segment,
-                     repeat(seq('/', optional($.path_segment))),
-                  ),
-               ),
-            ),
-            seq($.path_segment, repeat(seq('/', optional($.path_segment)))),
+         prec.right(
+            repeat1(seq('/', optional($.path_segment), optional(':'))),
          ),
-      path_segment: $ => /[\w@][\w\-.@]*/,
+      // A `:` needs something after it, so that the `::` before the names is
+      // never part of one.
+      path_segment: $ => /[\w@]([\w\-.@]|:[\w@])*/,
 
       // ─────────────────────────────────────────────
       // Identifier - the tricky one
@@ -596,22 +579,4 @@ export default grammar({
  */
 function commaSep(rule) {
    return optional(seq(rule, repeat(seq(',', rule))))
-}
-
-/**
- * @param {RuleOrLiteral} rule
- * Like commaSep, but tolerates newlines around items and separators —
- * for braced lists in import/verify that may wrap across multiple lines.
- */
-function commaSepMultiline(rule) {
-   const NL = /\r?\n/
-   return optional(
-      seq(
-         optional(NL),
-         rule,
-         repeat(seq(optional(NL), ',', optional(NL), rule)),
-         optional(NL),
-         optional(seq(',', optional(NL))),
-      ),
-   )
 }
